@@ -1,235 +1,444 @@
 <!DOCTYPE html>
-<html>
+<html lang="es">
 <head>
-    <meta charset="utf-8" />
-    <title>Uptime Kuma PI</title>
+    <meta charset="utf-8"/>
+    <title>Uptime Kuma – Configuración</title>
     <style>
-        body { font-family: Arial, sans-serif; font-size: 10pt; color: #fff; background-color: #2d2d2d; padding: 10px; margin: 0; }
-        .row { display: flex; flex-direction: column; margin-bottom: 15px; }
-        label { margin-bottom: 4px; font-weight: bold; }
-        input[type="text"], input[type="password"], select {
-            width: 100%; box-sizing: border-box; padding: 6px;
-            background-color: #444; color: #fff; border: 1px solid #555; border-radius: 3px;
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            font-size: 10pt;
+            color: #e0e0e0;
+            background: #1e1e1e;
+            padding: 10px;
         }
-        button { background-color: #007bff; color: white; border: none; padding: 8px 12px; cursor: pointer; border-radius: 3px; margin-top: 5px; }
-        button:hover { background-color: #0056b3; }
-        .help { font-size: 8pt; color: #aaa; margin-top: 4px; }
+
+        /* --- Header --- */
+        .header {
+            background: linear-gradient(135deg, #2bbc5e22, #1a1a1a);
+            border-left: 3px solid #2bbc5e;
+            padding: 8px 10px;
+            margin-bottom: 14px;
+            border-radius: 4px;
+        }
+        .header h2 { font-size: 11pt; color: #2bbc5e; font-weight: 700; }
+        .header p  { font-size: 8pt; color: #888; margin-top: 2px; }
+
+        /* --- Secciones --- */
+        .section {
+            background: #2a2a2a;
+            border: 1px solid #383838;
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+        .section-title {
+            font-size: 8pt;
+            font-weight: 700;
+            color: #999;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 8px;
+            border-bottom: 1px solid #383838;
+            padding-bottom: 5px;
+        }
+
+        /* --- Campos --- */
+        .row { margin-bottom: 8px; }
+        label { display: block; font-size: 8.5pt; color: #bbb; margin-bottom: 3px; }
+
+        input[type="text"],
+        input[type="password"],
+        select {
+            width: 100%;
+            padding: 5px 7px;
+            background: #333;
+            color: #e0e0e0;
+            border: 1px solid #4a4a4a;
+            border-radius: 4px;
+            font-size: 9pt;
+            transition: border-color 0.15s;
+        }
+        input[type="text"]:focus,
+        input[type="password"]:focus,
+        select:focus {
+            outline: none;
+            border-color: #2bbc5e;
+        }
+
+        /* --- Botones --- */
+        .btn {
+            display: inline-block;
+            padding: 6px 12px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 9pt;
+            font-weight: 600;
+            transition: filter 0.15s;
+        }
+        .btn:hover { filter: brightness(1.15); }
+        .btn-primary  { background: #2bbc5e; color: #fff; }
+        .btn-secondary { background: #444; color: #ddd; }
+        .btn-full     { width: 100%; }
+
+        /* --- Badge de estado --- */
+        #statusBadge {
+            display: inline-block;
+            font-size: 8pt;
+            padding: 3px 8px;
+            border-radius: 10px;
+            background: #333;
+            color: #888;
+            margin-top: 8px;
+        }
+        #statusBadge.ok    { background: #1a3a2a; color: #2bbc5e; }
+        #statusBadge.error { background: #3a1a1a; color: #e53e3e; }
+        #statusBadge.busy  { background: #2a2a1a; color: #D97706; }
+
+        /* --- Indicador visual de métrica --- */
+        .metric-preview {
+            display: flex;
+            gap: 4px;
+            margin-top: 6px;
+            flex-wrap: wrap;
+        }
+        .metric-chip {
+            font-size: 7.5pt;
+            padding: 2px 7px;
+            border-radius: 10px;
+            background: #333;
+            color: #777;
+            border: 1px solid #444;
+        }
+        .metric-chip.active { background: #1a3a2a; color: #2bbc5e; border-color: #2bbc5e44; }
+
+        /* --- Consola --- */
+        #logbox {
+            font-family: 'Courier New', monospace;
+            font-size: 7.5pt;
+            background: #121212;
+            color: #4caf50;
+            padding: 6px;
+            height: 80px;
+            overflow-y: auto;
+            border-radius: 4px;
+            border: 1px solid #333;
+        }
+        #logbox .err { color: #e53e3e; }
+        #logbox .warn { color: #D97706; }
+
+        /* --- Helpers de texto --- */
+        .hint { font-size: 7.5pt; color: #666; margin-top: 3px; }
     </style>
 </head>
 <body>
-    <div class="row" style="background: #3a3a3a; padding: 10px; border-bottom: 2px solid #007bff; margin-bottom: 20px;">
-        <button id="btnSaveAll" style="width: 100%; font-weight: bold; height: 40px; background-color: #28a745;">GUARDAR AJUSTES</button>
-    </div>
+
+<div class="header">
+    <h2>🟢 Uptime Kuma</h2>
+    <p>Monitoreo en tiempo real desde tu Stream Deck</p>
+</div>
+
+<!-- ======================================================= CONEXIÓN -->
+<div class="section">
+    <div class="section-title">Conexión</div>
 
     <div class="row">
-        <label>URL (ej: http://ip:3001)</label>
+        <label>URL de Uptime Kuma</label>
         <input type="text" id="url" placeholder="http://192.168.1.50:3001">
     </div>
     <div class="row">
-        <label>Usuario (Opcional si usas Token)</label>
-        <input type="text" id="username" placeholder="admin">
-    </div>
-    <div class="row">
-        <label>Contraseña (Opcional si usas Token)</label>
-        <input type="password" id="password">
-    </div>
-    <div class="row">
-        <label>API Key / Token (uk1_...)</label>
-        <input type="text" id="token">
-    </div>
-    
-    <div class="row">
-        <label for="monitorType">Tipo de Monitoreo</label>
-        <select id="monitorType">
-            <option value="SINGLE">Monitor Individual</option>
-            <option value="GROUP">Grupo</option>
-            <option value="ALL">Todos los Monitores</option>
-        </select>
-    </div>
-    
-    <div class="row">
-        <label for="targetID">Destino (Monitor/Grupo)</label>
-        <select id="targetID">
-            <option value="">Cargando monitores...</option>
-        </select>
-        <div class="help">Guarda los ajustes primero y haz clic abajo para refrescar esta lista.</div>
-        <button id="btnRefresh">Cargar Monitores</button>
+        <label>API Token (uk1_...)</label>
+        <input type="text" id="token" placeholder="uk1_xxxxxxxxxxxxxxxx">
+        <p class="hint">Recomendado. Ve a Uptime Kuma → Ajustes → Seguridad → API Key.</p>
     </div>
 
-    <div class="row">
-        <label>Consola UI (Diagnóstico)</label>
-        <div id="logbox" style="font-family: monospace; font-size: 8pt; background: #111; color: #0f0; padding: 5px; height: 100px; overflow-y: auto; border: 1px solid #555;">
-            Iniciando UI...
+    <details>
+        <summary style="font-size:8.5pt; color:#888; cursor:pointer; padding:4px 0;">
+            ▸ Alternativamente, usuario y contraseña
+        </summary>
+        <div style="padding-top:8px;">
+            <div class="row">
+                <label>Usuario</label>
+                <input type="text" id="username" placeholder="admin">
+            </div>
+            <div class="row">
+                <label>Contraseña</label>
+                <input type="password" id="password">
+            </div>
         </div>
-        <div id="statusIndicator" style="font-size: 8pt; font-weight: bold; margin-top: 5px; color: #ffcc00;">Estado: Desconectado</div>
+    </details>
+</div>
+
+<!-- ======================================================= MONITOR -->
+<div class="section">
+    <div class="section-title">Monitor</div>
+
+    <div class="row">
+        <label>Tipo de monitoreo</label>
+        <select id="monitorType">
+            <option value="SINGLE">Monitor individual</option>
+            <option value="GROUP">Grupo de monitores</option>
+            <option value="ALL">Todos los monitores</option>
+        </select>
     </div>
 
-    <script>
-        window.onerror = function(msg, url, lineNo, columnNo, error) {
-            const lb = document.getElementById('logbox');
-            if (lb) {
-                lb.innerHTML += `<div style="color: #f00;">[JS ERROR] ${msg} at line ${lineNo}</div>`;
-                lb.scrollTop = lb.scrollHeight;
+    <div class="row" id="rowTarget">
+        <label>Monitor / Grupo</label>
+        <select id="targetID">
+            <option value="">— Cargar primero —</option>
+        </select>
+        <p class="hint">Guarda los ajustes y pulsa "Cargar Monitores" para actualizar la lista.</p>
+        <button class="btn btn-secondary" id="btnRefresh" style="margin-top:5px; width:100%;">
+            ⟳ Cargar Monitores
+        </button>
+    </div>
+</div>
+
+<!-- ======================================================= VISUALIZACIÓN -->
+<div class="section">
+    <div class="section-title">Visualización del botón</div>
+
+    <div class="row">
+        <label>Métrica por defecto</label>
+        <select id="defaultMetric">
+            <option value="avgPing">Avg Ping (24h)</option>
+            <option value="currentPing">Ping actual</option>
+            <option value="uptime24h">Uptime (24 horas)</option>
+            <option value="uptime30d">Uptime (30 días)</option>
+        </select>
+        <p class="hint">Pulsa el botón físico para ciclar entre métricas en tiempo real.</p>
+    </div>
+
+    <div class="row">
+        <label>Acción al presionar</label>
+        <select id="buttonAction">
+            <option value="cycleMetric">Ciclar métrica (ping → uptime…)</option>
+            <option value="togglePause">Pausar / Reanudar monitor</option>
+        </select>
+    </div>
+
+    <!-- Vista previa de métricas disponibles -->
+    <div class="metric-preview" id="metricPreview">
+        <span class="metric-chip active" data-metric="avgPing">Avg Ping</span>
+        <span class="metric-chip" data-metric="currentPing">Ping actual</span>
+        <span class="metric-chip" data-metric="uptime24h">Uptime 24h</span>
+        <span class="metric-chip" data-metric="uptime30d">Uptime 30d</span>
+    </div>
+</div>
+
+<!-- ======================================================= GUARDAR -->
+<div class="section">
+    <button class="btn btn-primary btn-full" id="btnSaveAll" style="height:38px; font-size:10pt;">
+        💾 Guardar ajustes
+    </button>
+    <div id="statusBadge">Desconectado</div>
+</div>
+
+<!-- ======================================================= CONSOLA -->
+<div class="section">
+    <div class="section-title">Consola de diagnóstico</div>
+    <div id="logbox">Iniciando…</div>
+</div>
+
+<!-- ======================================================= SCRIPT -->
+<script>
+    // Manejo global de errores JS
+    window.onerror = (msg, _url, line) => {
+        addLog(`[JS ERROR] ${msg} (línea ${line})`, 'err');
+        return false;
+    };
+
+    let websocket    = null;
+    let actionCtx    = null;
+    let actionInfo   = {};
+
+    // ----------------------------------------------------------------
+    // Helpers de consola
+    // ----------------------------------------------------------------
+    function addLog(msg, type = '') {
+        const lb = document.getElementById('logbox');
+        const cls = type ? ` class="${type}"` : '';
+        lb.insertAdjacentHTML('beforeend', `<div${cls}>${msg}</div>`);
+        lb.scrollTop = lb.scrollHeight;
+    }
+
+    function setStatus(text, type = '') {
+        const badge = document.getElementById('statusBadge');
+        badge.textContent = text;
+        badge.className   = type;
+    }
+
+    // ----------------------------------------------------------------
+    // Métrica preview chips
+    // ----------------------------------------------------------------
+    function syncMetricChips(selectedMetric) {
+        document.querySelectorAll('.metric-chip').forEach(chip => {
+            chip.classList.toggle('active', chip.dataset.metric === selectedMetric);
+        });
+    }
+
+    document.getElementById('defaultMetric').addEventListener('change', function () {
+        syncMetricChips(this.value);
+    });
+
+    // ----------------------------------------------------------------
+    // Visibilidad de selector de target según tipo
+    // ----------------------------------------------------------------
+    function syncTargetVisibility() {
+        const t   = document.getElementById('monitorType').value;
+        const row = document.getElementById('rowTarget');
+        row.style.display = t === 'ALL' ? 'none' : '';
+    }
+    document.getElementById('monitorType').addEventListener('change', syncTargetVisibility);
+
+    // ----------------------------------------------------------------
+    // Punto de entrada del SDK de OpenDeck / StreamDeck
+    // ----------------------------------------------------------------
+    function connectElgatoStreamDeckSocket(inPort, inPluginUUID, inRegisterEvent, inInfo, inActionInfo) {
+        addLog(`Puerto: ${inPort} | UUID: ${inPluginUUID}`);
+        actionInfo = JSON.parse(inActionInfo);
+        actionCtx  = actionInfo.context || inPluginUUID;
+        addLog(`Context: ${actionCtx}`);
+
+        // Cargar ajustes guardados en los campos
+        const s = actionInfo.payload?.settings || {};
+        if (s.url)           document.getElementById('url').value           = s.url;
+        if (s.token)         document.getElementById('token').value         = s.token;
+        if (s.username)      document.getElementById('username').value      = s.username;
+        if (s.password)      document.getElementById('password').value      = s.password;
+        if (s.monitorType)   document.getElementById('monitorType').value   = s.monitorType;
+        if (s.defaultMetric) document.getElementById('defaultMetric').value = s.defaultMetric;
+        if (s.buttonAction)  document.getElementById('buttonAction').value  = s.buttonAction;
+
+        // Sincronizar UI inicial
+        syncTargetVisibility();
+        syncMetricChips(s.defaultMetric || 'avgPing');
+
+        const savedTargetID = s.targetID;
+
+        // Conexión WebSocket con OpenDeck
+        websocket = new WebSocket('ws://127.0.0.1:' + inPort);
+
+        websocket.onopen = () => {
+            addLog('WebSocket conectado a OpenDeck.');
+            setStatus('Conectado', 'ok');
+            websocket.send(JSON.stringify({ event: inRegisterEvent, uuid: inPluginUUID }));
+
+            // Pedir monitores si ya hay credenciales
+            if (s.url && (s.token || (s.username && s.password))) {
+                addLog('Recuperando lista de monitores...');
+                requestMonitors();
             }
-            return false;
         };
 
-        let websocket = null;
-        let actionContext = null;
-        let pActionInfo = {};
+        websocket.onmessage = (evt) => {
+            let json;
+            try { json = JSON.parse(evt.data); } catch { return; }
 
-        function addLog(msg) {
-            const lb = document.getElementById('logbox');
-            lb.innerHTML += `<div>${msg}</div>`;
-            lb.scrollTop = lb.scrollHeight;
+            if (json.event === 'sendToPropertyInspector' && json.payload?.command === 'MONITORS_LIST') {
+                const monitors = json.payload.monitors || {};
+                addLog(`Recibidos ${Object.keys(monitors).length} monitor(es).`);
+                updateMonitorList(monitors, savedTargetID);
+                setStatus('Monitores cargados', 'ok');
+            }
+        };
+
+        websocket.onerror = () => {
+            addLog('Error de WebSocket.', 'err');
+            setStatus('Error de conexión', 'error');
+        };
+
+        // Auto-guardar al cambiar cualquier campo
+        const autoSaveFields = ['url', 'token', 'username', 'password', 'monitorType', 'targetID', 'defaultMetric', 'buttonAction'];
+        autoSaveFields.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('change', saveSettings);
+        });
+
+        document.getElementById('btnRefresh').addEventListener('click', requestMonitors);
+        document.getElementById('btnSaveAll').addEventListener('click', () => {
+            addLog('Guardando ajustes...');
+            saveSettings();
+        });
+    }
+
+    // ----------------------------------------------------------------
+    // Actualizar lista de monitores en el <select>
+    // ----------------------------------------------------------------
+    function updateMonitorList(monitors, selectedID) {
+        const sel = document.getElementById('targetID');
+        sel.innerHTML = '';
+
+        const entries = Object.values(monitors);
+        if (entries.length === 0) {
+            sel.innerHTML = '<option value="">— Sin monitores —</option>';
+            return;
         }
 
-        function connectElgatoStreamDeckSocket(inPort, inPluginUUID, inRegisterEvent, inInfo, inActionInfo) {
-            addLog(`Port: ${inPort}, UUID: ${inPluginUUID}`);
-            pActionInfo = JSON.parse(inActionInfo);
-            
-            // Context es MUY importante: intentamos usar el del JSON, o el param UUID.
-            actionContext = pActionInfo.context || inPluginUUID;
-            addLog(`Context determinado: ${actionContext}`);
-            
-            const settings = pActionInfo.payload.settings || {};
-            if (settings.url) document.getElementById('url').value = settings.url;
-            if (settings.username) document.getElementById('username').value = settings.username;
-            if (settings.password) document.getElementById('password').value = settings.password;
-            if (settings.token) document.getElementById('token').value = settings.token;
-            if (settings.monitorType) document.getElementById('monitorType').value = settings.monitorType;
+        entries.forEach(m => {
+            const opt = document.createElement('option');
+            opt.value   = m.id;
+            opt.text    = `[${m.type}] ${m.name}`;
+            if (!m.active) opt.text += ' ⏸';
+            if (String(selectedID) === String(m.id)) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    }
 
-            const currentTargetID = settings.targetID;
-
-            websocket = new WebSocket('ws://127.0.0.1:' + inPort);
-
-            websocket.onopen = function () {
-                addLog("WebSocket conectado a OpenDeck!");
-                websocket.send(JSON.stringify({
-                    event: inRegisterEvent,
-                    uuid: inPluginUUID
-                }));
-
-                if (settings.url && (settings.token || (settings.username && settings.password))) {
-                    addLog("Recuperando monitores...");
-                    requestMonitors();
-                }
-            };
-
-            websocket.onmessage = function (evt) {
-                const jsonObj = JSON.parse(evt.data);
-                addLog(`Evt recibido: ${jsonObj.event}`);
-                if (jsonObj.event === 'sendToPropertyInspector') {
-                    const payload = jsonObj.payload;
-                    if (payload && payload.command === 'MONITORS_LIST') {
-                        addLog(`Recibidos ${Object.keys(payload.monitors).length} monitores`);
-                        updateMonitorList(payload.monitors, currentTargetID);
-                    }
-                }
-            };
-
-            websocket.onerror = function (evt) {
-                addLog("ERROR de WebSocket");
-            };
-
-            ['url', 'username', 'password', 'token', 'monitorType', 'targetID'].forEach(id => {
-                document.getElementById(id).addEventListener('input', () => {
-                   document.getElementById('statusIndicator').innerText = "Estado: Editando...";
-                   saveSettings();
-                });
-            });
-
-            document.getElementById('btnRefresh').addEventListener('click', requestMonitors);
-            document.getElementById('btnSaveAll').addEventListener('click', () => {
-                addLog("Clic en GUARDAR MANUAL...");
-                saveSettings();
-            });
-            
-            function updateMonitorList(monitors, selectedID) {
-                const selectElement = document.getElementById('targetID');
-                selectElement.innerHTML = ''; 
-                
-                let added = 0;
-                for (let key in monitors) {
-                    const m = monitors[key];
-                    const option = document.createElement('option');
-                    option.value = m.id;
-                    option.text = `[${m.type}] ${m.name} (ID: ${m.id})`;
-                    if (String(selectedID) === String(m.id)) option.selected = true;
-                    selectElement.appendChild(option);
-                    added++;
-                }
-                
-                if (added === 0) {
-                    const option = document.createElement('option');
-                    option.text = "Vacío o credenciales malas.";
-                    selectElement.appendChild(option);
-                }
-            }
-
-            function requestMonitors() {
-                try {
-                    addLog(`Pidiendo monitores al plugin... (ctx=${actionContext})`);
-                    document.getElementById('targetID').innerHTML = '<option value="">Cargando...</option>';
-                    
-                    if (websocket && websocket.readyState === 1) {
-                        const cmd = {
-                            event: 'sendToPlugin',
-                            action: pActionInfo.action,
-                            context: actionContext,
-                            payload: { command: 'GET_MONITORS' }
-                        };
-                        websocket.send(JSON.stringify(cmd));
-                        addLog(`>> COMANDO GET_MONITORS ENVIADO`);
-                    } else {
-                        addLog("!! Error: WebSocket no conectado o WebSocket=null");
-                    }
-                } catch (e) {
-                    addLog("!! EXCEPTION en requestMonitors: " + e.message);
-                }
-            }
-
-            function saveSettings() {
-                try {
-                    const selectTarget = document.getElementById('targetID');
-                    let targetIDValue = selectTarget.value;
-
-                    // IMPORTANTE: Si está cargando, no sobreescribimos el targetID anterior
-                    if (targetIDValue === "" && selectTarget.options.length > 0 && selectTarget.options[0].text === "Cargando...") {
-                        addLog("Ignorando targetID vacío por estado 'Cargando...'");
-                        targetIDValue = pActionInfo.payload.settings?.targetID || "";
-                    }
-
-                    const payload = {
-                        url: document.getElementById('url').value,
-                        username: document.getElementById('username').value,
-                        password: document.getElementById('password').value,
-                        token: document.getElementById('token').value,
-                        monitorType: document.getElementById('monitorType').value,
-                        targetID: targetIDValue
-                    };
-                    
-                    addLog(`Enviando ajustes a OpenDeck... (ctx=${actionContext})`);
-                    if (websocket && websocket.readyState === 1) {
-                        const cmd = {
-                            event: 'setSettings',
-                            context: actionContext,
-                            payload: payload
-                        };
-                        websocket.send(JSON.stringify(cmd));
-                        addLog(`>> setSettings ENVIADO (url: ${payload.url})`);
-                        document.getElementById('statusIndicator').innerText = "Estado: Guardado en OpenDeck";
-                        document.getElementById('statusIndicator').style.color = "#00ff00";
-                    } else {
-                        addLog("!! Error: No se pudo guardar, WS no listo.");
-                        document.getElementById('statusIndicator').innerText = "Estado: ERROR (WS desconectado)";
-                        document.getElementById('statusIndicator').style.color = "#ff0000";
-                    }
-                } catch (e) {
-                    addLog("!! EXCEPTION en saveSettings: " + e.message);
-                }
-            }
+    // ----------------------------------------------------------------
+    // Pedir lista de monitores al plugin de fondo
+    // ----------------------------------------------------------------
+    function requestMonitors() {
+        if (!websocket || websocket.readyState !== 1) {
+            addLog('WS no conectado.', 'warn');
+            return;
         }
-    </script>
+        document.getElementById('targetID').innerHTML = '<option value="">Cargando…</option>';
+        setStatus('Cargando monitores…', 'busy');
+        websocket.send(JSON.stringify({
+            event:   'sendToPlugin',
+            action:  actionInfo.action,
+            context: actionCtx,
+            payload: { command: 'GET_MONITORS' },
+        }));
+        addLog('>> GET_MONITORS enviado.');
+    }
+
+    // ----------------------------------------------------------------
+    // Guardar ajustes en OpenDeck
+    // ----------------------------------------------------------------
+    function saveSettings() {
+        if (!websocket || websocket.readyState !== 1) {
+            addLog('WS no conectado, no se puede guardar.', 'warn');
+            setStatus('Error: WS desconectado', 'error');
+            return;
+        }
+
+        const selTarget = document.getElementById('targetID');
+        let targetIDVal = selTarget.value;
+
+        // Si el select aún está en estado "Cargando...", no pisamos el valor anterior
+        if (!targetIDVal && selTarget.options[0]?.text === 'Cargando…') {
+            targetIDVal = actionInfo.payload?.settings?.targetID || '';
+        }
+
+        const payload = {
+            url:           document.getElementById('url').value.trim(),
+            token:         document.getElementById('token').value.trim(),
+            username:      document.getElementById('username').value.trim(),
+            password:      document.getElementById('password').value,
+            monitorType:   document.getElementById('monitorType').value,
+            targetID:      targetIDVal,
+            defaultMetric: document.getElementById('defaultMetric').value,
+            buttonAction:  document.getElementById('buttonAction').value,
+        };
+
+        websocket.send(JSON.stringify({ event: 'setSettings', context: actionCtx, payload }));
+        addLog(`>> setSettings enviado (url: ${payload.url})`);
+        setStatus('Ajustes guardados ✓', 'ok');
+    }
+</script>
 </body>
 </html>

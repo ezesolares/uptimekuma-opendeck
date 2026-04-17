@@ -3602,13 +3602,13 @@ var require_websocket_server = __commonJS({
           }
         }
         if (this.options.verifyClient) {
-          const info2 = {
+          const info = {
             origin: req.headers[`${version === 8 ? "sec-websocket-origin" : "origin"}`],
             secure: !!(req.socket.authorized || req.socket.encrypted),
             req
           };
           if (this.options.verifyClient.length === 2) {
-            this.options.verifyClient(info2, (verified, code, message, headers) => {
+            this.options.verifyClient(info, (verified, code, message, headers) => {
               if (!verified) {
                 return abortHandshake(socket, code || 401, message, headers);
               }
@@ -3624,7 +3624,7 @@ var require_websocket_server = __commonJS({
             });
             return;
           }
-          if (!this.options.verifyClient(info2))
+          if (!this.options.verifyClient(info))
             return abortHandshake(socket, 401);
         }
         this.completeUpgrade(extensions, key, protocols, req, socket, head, cb);
@@ -8432,13 +8432,13 @@ var require_websocket_server2 = __commonJS({
           }
         }
         if (this.options.verifyClient) {
-          const info2 = {
+          const info = {
             origin: req.headers[`${version === 8 ? "sec-websocket-origin" : "origin"}`],
             secure: !!(req.socket.authorized || req.socket.encrypted),
             req
           };
           if (this.options.verifyClient.length === 2) {
-            this.options.verifyClient(info2, (verified, code, message, headers) => {
+            this.options.verifyClient(info, (verified, code, message, headers) => {
               if (!verified) {
                 return abortHandshake(socket, code || 401, message, headers);
               }
@@ -8454,7 +8454,7 @@ var require_websocket_server2 = __commonJS({
             });
             return;
           }
-          if (!this.options.verifyClient(info2))
+          if (!this.options.verifyClient(info))
             return abortHandshake(socket, 401);
         }
         this.completeUpgrade(extensions, key, protocols, req, socket, head, cb);
@@ -12107,185 +12107,376 @@ var logger = {
 var UptimeKumaPlugin = class {
   socket = null;
   monitors = {};
-  heartbeats = {};
   settings;
-  // Función callback para enviar el estado de vuelta a OpenDeck
-  onStateChangeCallback;
-  constructor(settings, onStateChange) {
+  /** Callback invocado cada vez que hay un cambio de visualización */
+  onDataUpdate;
+  /** Hook opcional para notificar lista de monitores al PI */
+  onMonitorListUpdate;
+  constructor(settings, onDataUpdate) {
     this.settings = settings;
-    this.onStateChangeCallback = onStateChange;
+    this.onDataUpdate = onDataUpdate;
   }
-  /**
-   * Inicializa la conexión mediante Socket.io
-   */
+  // ---------------------------------------------------------------------------
+  // Conexión
+  // ---------------------------------------------------------------------------
   connect() {
-    logger.info("[UptimeKuma] connect() invocado. URL: " + this.settings.url);
+    logger.info("[UptimeKuma] Conectando a: " + this.settings.url);
     if (this.socket) {
       this.disconnect();
     }
     if (!this.settings.url) {
-      logger.error("[UptimeKuma] URL de instancia no configurada.");
+      logger.error("[UptimeKuma] URL no configurada.");
       return;
     }
-    this.onStateChangeCallback(2);
+    this.onDataUpdate({ monitorState: "WAITING", name: "Conectando..." });
     this.socket = lookup(this.settings.url, {
       reconnection: true,
       reconnectionDelay: 1e3,
       reconnectionDelayMax: 5e3,
-      reconnectionAttempts: Infinity
+      reconnectionAttempts: Infinity,
+      transports: ["websocket"],
+      extraHeaders: {
+        Origin: this.settings.url,
+        "User-Agent": "Mozilla/5.0 (compatible; OpenDeck-UptimeKuma/1.0)"
+      }
     });
     this.socket.on("connect", () => {
-      if (this.settings.token) {
-        logger.info("[UptimeKuma] Conectado. Enviando login con token a " + this.settings.url);
-        this.socket?.emit("login", {
-          token: this.settings.token
-        }, (result) => {
-          this.handleLoginResult(result);
-        });
-      } else if (this.settings.username && this.settings.password) {
-        logger.info("[UptimeKuma] Conectado. Enviando login con usuario/password a " + this.settings.url);
-        this.socket?.emit("login", {
-          username: this.settings.username,
-          password: this.settings.password
-        }, (result) => {
-          this.handleLoginResult(result);
-        });
-      }
-      if (this.settings.token) {
-        this.socket?.emit("loginByToken", this.settings.token, (result) => {
-          if (result && result.ok)
-            logger.info("[UptimeKuma] loginByToken exitoso.");
-        });
-      }
+      logger.info("[UptimeKuma] Socket conectado. Autenticando...");
+      this.authenticate();
     });
     this.socket.on("connect_error", (err) => {
       logger.error("[UptimeKuma] Error de conexi\xF3n:", err.message);
-      this.onStateChangeCallback(0);
-    });
-    this.socket.on("error", (err) => {
-      logger.error("[UptimeKuma] Error de socket:", err);
-    });
-    this.socket.on("info", (msg) => {
-      logger.info("[UptimeKuma] Info del servidor:", msg);
+      this.onDataUpdate({ monitorState: "ERROR", name: err.message });
     });
     this.socket.on("disconnect", (reason) => {
       logger.warn("[UptimeKuma] Desconectado:", reason);
-      this.onStateChangeCallback(2);
+      this.onDataUpdate({ monitorState: "WAITING", name: "Reconectando..." });
     });
     this.socket.on("monitorList", (data) => {
-      this.monitors = data;
-      this.evaluateState();
-      logger.info(`[UptimeKuma] Lista de monitores actualizada. Total: ${Object.keys(data).length}`);
-      if (typeof this.onMonitorListUpdate === "function") {
+      logger.info(`[UptimeKuma] monitorList recibido. Total: ${Object.keys(data).length}`);
+      for (const key in data) {
+        const m = data[key];
+        if (!this.monitors[m.id]) {
+          this.monitors[m.id] = { ...m };
+        } else {
+          this.monitors[m.id].name = m.name;
+          this.monitors[m.id].active = m.active;
+          this.monitors[m.id].type = m.type;
+          this.monitors[m.id].parent = m.parent;
+        }
+      }
+      this.evaluateAndNotify();
+      if (this.onMonitorListUpdate) {
         this.onMonitorListUpdate(data);
       }
     });
     this.socket.on("heartbeat", (data) => {
-      this.heartbeats[data.monitorID] = data;
-      this.evaluateState();
-    });
-    this.socket.on("heartbeatList", (data) => {
-      for (const monitorId in data) {
-        const hbList = data[monitorId];
-        if (hbList && hbList.length > 0) {
-          this.heartbeats[Number(monitorId)] = hbList[hbList.length - 1];
+      if (this.monitors[data.monitorID]) {
+        this.monitors[data.monitorID].lastHeartbeat = data;
+        if (data.ping !== void 0) {
+          this.monitors[data.monitorID].currentPing = data.ping;
         }
       }
-      this.evaluateState();
+      this.evaluateAndNotify();
+    });
+    this.socket.on("heartbeatList", (monitorID, list) => {
+      if (list && list.length > 0) {
+        const last = list[list.length - 1];
+        if (!this.monitors[monitorID])
+          return;
+        this.monitors[monitorID].lastHeartbeat = last;
+        if (last.ping !== void 0) {
+          this.monitors[monitorID].currentPing = last.ping;
+        }
+      }
+      this.evaluateAndNotify();
+    });
+    this.socket.on("avgPing", (monitorID, avgPing) => {
+      if (this.monitors[monitorID]) {
+        this.monitors[monitorID].avgPing = avgPing;
+      }
+      this.evaluateAndNotify();
+    });
+    this.socket.on("uptime", (monitorID, period, percent) => {
+      if (!this.monitors[monitorID])
+        return;
+      if (period === 24) {
+        this.monitors[monitorID].uptime24h = percent;
+      } else if (period === 720) {
+        this.monitors[monitorID].uptime30d = percent;
+      }
+      this.evaluateAndNotify();
     });
   }
-  handleLoginResult(result) {
-    if (result && result.ok) {
-      logger.info("[UptimeKuma] Autenticaci\xF3n exitosa (callback).");
-    } else {
-      logger.error("[UptimeKuma] Error de autenticaci\xF3n (callback):", result?.msg || JSON.stringify(result));
-      this.onStateChangeCallback(0);
+  // ---------------------------------------------------------------------------
+  // Autenticación
+  // ---------------------------------------------------------------------------
+  authenticate() {
+    if (!this.socket)
+      return;
+    if (this.settings.token) {
+      logger.info("[UptimeKuma] Autenticando con token...");
+      this.socket.emit("loginByToken", this.settings.token, (result) => {
+        if (result?.ok) {
+          logger.info("[UptimeKuma] Autenticaci\xF3n por token exitosa.");
+        } else {
+          logger.error("[UptimeKuma] Fallo loginByToken:", result?.msg);
+          if (this.settings.username && this.settings.password) {
+            this.loginWithCredentials();
+          } else {
+            this.onDataUpdate({ monitorState: "ERROR", name: result?.msg || "Auth error" });
+          }
+        }
+      });
+    } else if (this.settings.username && this.settings.password) {
+      this.loginWithCredentials();
     }
   }
-  /**
-   * Cierra el socket para limpiar recursos.
-   */
+  loginWithCredentials() {
+    logger.info("[UptimeKuma] Login con usuario/contrase\xF1a...");
+    this.socket?.emit(
+      "login",
+      {
+        username: this.settings.username,
+        password: this.settings.password
+      },
+      (result) => {
+        if (result?.ok) {
+          logger.info("[UptimeKuma] Login con credenciales exitoso.");
+        } else {
+          logger.error("[UptimeKuma] Fallo de login:", result?.msg);
+          this.onDataUpdate({ monitorState: "ERROR", name: result?.msg || "Auth error" });
+        }
+      }
+    );
+  }
+  // ---------------------------------------------------------------------------
+  // Pausar / Reanudar
+  // ---------------------------------------------------------------------------
+  pauseMonitor(monitorID, cb = () => {
+  }) {
+    this.socket?.emit("pauseMonitor", monitorID, cb);
+  }
+  resumeMonitor(monitorID, cb = () => {
+  }) {
+    this.socket?.emit("resumeMonitor", monitorID, cb);
+  }
+  // ---------------------------------------------------------------------------
+  // Evaluación y notificación
+  // ---------------------------------------------------------------------------
+  evaluateAndNotify() {
+    const { monitorType, targetID } = this.settings;
+    const relevant = Object.values(this.monitors).filter((m) => {
+      if (monitorType === "SINGLE")
+        return m.id === Number(targetID);
+      if (monitorType === "GROUP")
+        return m.parent === Number(targetID);
+      return true;
+    });
+    if (relevant.length === 0) {
+      const msg = Object.keys(this.monitors).length === 0 ? "Cargando..." : "Sin monitor";
+      this.onDataUpdate({ monitorState: "WAITING", name: msg });
+      return;
+    }
+    if (monitorType === "SINGLE" && relevant.length === 1) {
+      const m = relevant[0];
+      if (!m.active) {
+        this.onDataUpdate({
+          monitorState: "PAUSED",
+          name: m.name,
+          avgPing: m.avgPing,
+          currentPing: m.currentPing,
+          uptime24h: m.uptime24h,
+          uptime30d: m.uptime30d
+        });
+        return;
+      }
+      if (!m.lastHeartbeat) {
+        this.onDataUpdate({ monitorState: "WAITING", name: m.name });
+        return;
+      }
+      const state = m.lastHeartbeat.status === 1 ? "UP" : "DOWN";
+      this.onDataUpdate({
+        monitorState: state,
+        name: m.name,
+        avgPing: m.avgPing,
+        currentPing: m.currentPing,
+        uptime24h: m.uptime24h,
+        uptime30d: m.uptime30d
+      });
+      return;
+    }
+    let anyDown = false;
+    let anyWaiting = false;
+    let groupName = monitorType === "GROUP" ? this.monitors[Number(targetID)]?.name || `Grupo ${targetID}` : "Todos";
+    for (const m of relevant) {
+      if (!m.active)
+        continue;
+      if (!m.lastHeartbeat) {
+        anyWaiting = true;
+        continue;
+      }
+      if (m.lastHeartbeat.status !== 1)
+        anyDown = true;
+    }
+    if (anyDown) {
+      this.onDataUpdate({ monitorState: "DOWN", name: groupName });
+    } else if (anyWaiting) {
+      this.onDataUpdate({ monitorState: "WAITING", name: groupName });
+    } else {
+      this.onDataUpdate({ monitorState: "UP", name: groupName });
+    }
+  }
+  // ---------------------------------------------------------------------------
+  // Utilidades públicas
+  // ---------------------------------------------------------------------------
   disconnect() {
     if (this.socket) {
       this.socket.disconnect();
       this.socket = null;
-      logger.info("[UptimeKuma] Socket desconectado globalmente.");
+      logger.info("[UptimeKuma] Socket desconectado.");
     }
   }
-  /**
-   * Permite actualizar en caliente los ajustes desde la UI
-   */
   updateSettings(newSettings) {
     this.settings = newSettings;
     this.connect();
   }
-  /**
-   * Evalúa el estado general según los filtros impuestos (SINGLE, GROUP o ALL)
-   */
-  evaluateState() {
-    const { monitorType, targetID } = this.settings;
-    if (monitorType !== "ALL" && !targetID) {
-      logger.info(`[UptimeKuma] evaluateState: Sin targetID para modo ${monitorType}.`);
-      this.onStateChangeCallback(2, "Configurar\nMonitor");
-      return;
-    }
-    let isAnyDown = false;
-    let isPending = false;
-    let hasMonitorsToEval = false;
-    const monitorsToEvaluate = Object.values(this.monitors).filter((monitor) => {
-      if (monitorType === "SINGLE") {
-        return monitor.id === Number(targetID);
-      }
-      if (monitorType === "GROUP") {
-        return monitor.parent === Number(targetID);
-      }
-      return true;
-    });
-    if (monitorsToEvaluate.length === 0) {
-      const msg = Object.keys(this.monitors).length === 0 ? "Cargando..." : "Monitor no\nencontrado";
-      logger.info(`[UptimeKuma] evaluateState: No hay monitores para evaluar (${msg}).`);
-      this.onStateChangeCallback(2, msg);
-      return;
-    }
-    let title = "";
-    if (monitorType === "SINGLE" && monitorsToEvaluate.length === 1) {
-      title = monitorsToEvaluate[0].name + "\n";
-    } else {
-      title = `${monitorType}
-`;
-    }
-    for (const monitor of monitorsToEvaluate) {
-      hasMonitorsToEval = true;
-      const lastHeartbeat = this.heartbeats[monitor.id];
-      if (!lastHeartbeat) {
-        isPending = true;
-        continue;
-      }
-      if (lastHeartbeat.status === 0) {
-        isAnyDown = true;
-      } else if (lastHeartbeat.status === 2 || lastHeartbeat.status === 3) {
-        isPending = true;
-      }
-    }
-    if (isAnyDown) {
-      this.onStateChangeCallback(0, title + "DOWN");
-    } else if (isPending) {
-      this.onStateChangeCallback(2, title + "ESPERANDO");
-    } else {
-      this.onStateChangeCallback(1, title + "UP");
-    }
-  }
   getMonitors() {
-    return this.monitors;
+    const result = {};
+    for (const id in this.monitors) {
+      const m = this.monitors[id];
+      result[id] = { id: m.id, name: m.name, type: m.type, active: m.active, parent: m.parent };
+    }
+    return result;
   }
 };
 
+// src/images.ts
+function statusImage(text, info = "", backgroundColor = "#777777") {
+  const escapeXml = (str) => str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const safeText = escapeXml(text);
+  const safeInfo = escapeXml(info);
+  const svgXml = `<svg width="100" height="100" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <rect width="100%" height="100%" fill="${backgroundColor}"/>
+  <text
+    dominant-baseline="middle"
+    stroke-width="1"
+    stroke="#00000055"
+    font-family="Arial, sans-serif"
+    font-size="${safeInfo ? "22" : "26"}"
+    font-weight="800"
+    fill="white"
+    text-anchor="middle"
+    x="50%"
+    y="${safeInfo ? "60" : "52"}">${safeText}</text>
+  ${safeInfo ? `<text
+    dominant-baseline="middle"
+    stroke-width="0.5"
+    stroke="#00000033"
+    font-family="Arial, sans-serif"
+    font-size="14"
+    font-weight="600"
+    fill="#ffffffcc"
+    text-anchor="middle"
+    x="50%"
+    y="82">${safeInfo}</text>` : ""}
+</svg>`;
+  const base64 = Buffer.from(svgXml, "utf-8").toString("base64");
+  return "data:image/svg+xml;base64," + base64;
+}
+var STATUS_COLORS = {
+  UP: "#2bbc5e",
+  DOWN: "#e53e3e",
+  PAUSED: "#D97706",
+  WAITING: "#555555",
+  ERROR: "#9b2226"
+};
+
 // src/index.ts
+var METRIC_CYCLE = ["avgPing", "currentPing", "uptime24h", "uptime30d"];
+var METRIC_LABELS = {
+  avgPing: "Avg Ping",
+  currentPing: "Ping actual",
+  uptime24h: "Uptime 24h",
+  uptime30d: "Uptime 30d"
+};
+var instances = {};
+var lastData = {};
+var activeMetric = {};
+var websocket = null;
+function formatMetric(data, metric) {
+  switch (metric) {
+    case "avgPing":
+      return {
+        text: data.avgPing != null ? `${Math.round(data.avgPing)}ms` : "--ms",
+        info: METRIC_LABELS.avgPing
+      };
+    case "currentPing":
+      return {
+        text: data.currentPing != null ? `${Math.round(data.currentPing)}ms` : "--ms",
+        info: METRIC_LABELS.currentPing
+      };
+    case "uptime24h":
+      return {
+        text: data.uptime24h != null ? `${(data.uptime24h * 100).toLocaleString("en", { maximumFractionDigits: 1 })}%` : "--%",
+        info: METRIC_LABELS.uptime24h
+      };
+    case "uptime30d":
+      return {
+        text: data.uptime30d != null ? `${(data.uptime30d * 100).toLocaleString("en", { maximumFractionDigits: 1 })}%` : "--%",
+        info: METRIC_LABELS.uptime30d
+      };
+  }
+}
+function renderButton(context) {
+  if (!websocket || websocket.readyState !== import_websocket.default.OPEN)
+    return;
+  const data = lastData[context];
+  if (!data)
+    return;
+  const metric = activeMetric[context] || "avgPing";
+  let svgImage;
+  switch (data.monitorState) {
+    case "UP": {
+      const { text, info } = formatMetric(data, metric);
+      svgImage = statusImage(text, info, STATUS_COLORS.UP);
+      break;
+    }
+    case "DOWN":
+      svgImage = statusImage("DOWN", data.name, STATUS_COLORS.DOWN);
+      break;
+    case "PAUSED": {
+      const { text, info } = formatMetric(data, metric);
+      svgImage = statusImage(text, `\u23F8 ${info}`, STATUS_COLORS.PAUSED);
+      break;
+    }
+    case "ERROR":
+      svgImage = statusImage("ERROR", data.name.substring(0, 12), STATUS_COLORS.ERROR);
+      break;
+    case "WAITING":
+    default:
+      svgImage = statusImage("...", data.name.substring(0, 12), STATUS_COLORS.WAITING);
+      break;
+  }
+  websocket.send(JSON.stringify({
+    event: "setImage",
+    context,
+    payload: { image: svgImage, target: 0 }
+  }));
+}
+function sendMonitorListToPI(context, monitors) {
+  if (!websocket || websocket.readyState !== import_websocket.default.OPEN)
+    return;
+  websocket.send(JSON.stringify({
+    event: "sendToPropertyInspector",
+    context,
+    payload: { command: "MONITORS_LIST", monitors }
+  }));
+}
 var args = process.argv.slice(2);
 var port = "";
 var pluginUUID = "";
 var registerEvent = "";
-var info = "";
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "-port")
     port = args[++i];
@@ -12293,101 +12484,105 @@ for (let i = 0; i < args.length; i++) {
     pluginUUID = args[++i];
   else if (args[i] === "-registerEvent")
     registerEvent = args[++i];
-  else if (args[i] === "-info")
-    info = args[++i];
 }
-logger.info(`Iniciando plugin. UUID: ${pluginUUID}, Puerto: ${port}`);
-var instances = {};
-var websocket = null;
+logger.info(`[Index] Iniciando. UUID: ${pluginUUID}, Puerto: ${port}`);
 if (port && pluginUUID && registerEvent) {
   websocket = new import_websocket.default(`ws://127.0.0.1:${port}`);
   websocket.on("open", () => {
-    logger.info("WebSocket conectado a OpenDeck.");
-    websocket?.send(JSON.stringify({
-      event: registerEvent,
-      uuid: pluginUUID
-    }));
+    logger.info("[Index] WebSocket conectado a OpenDeck. Registrando...");
+    websocket?.send(JSON.stringify({ event: registerEvent, uuid: pluginUUID }));
   });
-  websocket.on("message", (data) => {
-    logger.debug(`[Plugin] RAW MSG: ${data}`);
-    const json = JSON.parse(data);
+  websocket.on("message", (raw) => {
+    let json;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      return;
+    }
     const event = json.event;
     const context = json.context;
-    logger.info(`[Plugin] Mensaje recibido: ${event} para el contexto: ${context}`, json);
+    logger.info(`[Index] Evento: ${event}`, context ? { context } : void 0);
     if (event === "willAppear") {
-      const settings = json.payload.settings;
-      if (!instances[context]) {
-        const instance = new UptimeKumaPlugin(settings, (state, title) => {
-          if (websocket && websocket.readyState === import_websocket.default.OPEN) {
-            logger.info(`[Plugin] Enviando stateChange: ${state} y title: ${title} para el contexto: ${context}`);
-            websocket.send(JSON.stringify({
-              event: "setState",
-              context,
-              payload: { state }
-            }));
-            if (title !== void 0) {
-              websocket.send(JSON.stringify({
-                event: "setTitle",
-                context,
-                payload: {
-                  title,
-                  target: 0
-                  /* 0=ambos, 1=hardware, 2=software */
-                }
-              }));
-            }
-          }
-        });
-        instance.onMonitorListUpdate = (mList) => {
-          if (websocket && websocket.readyState === import_websocket.default.OPEN) {
-            websocket.send(JSON.stringify({
-              event: "sendToPropertyInspector",
-              context,
-              payload: {
-                command: "MONITORS_LIST",
-                monitors: mList
-              }
-            }));
-          }
-        };
-        instances[context] = instance;
-        instance.connect();
-      } else {
+      const settings = json.payload?.settings || {};
+      activeMetric[context] = settings.defaultMetric || "avgPing";
+      if (instances[context]) {
         instances[context].updateSettings(settings);
+        return;
       }
+      const instance = new UptimeKumaPlugin(settings, (data) => {
+        lastData[context] = data;
+        renderButton(context);
+      });
+      instance.onMonitorListUpdate = (monitors) => {
+        sendMonitorListToPI(context, monitors);
+      };
+      instances[context] = instance;
+      instance.connect();
     } else if (event === "willDisappear") {
       if (instances[context]) {
         instances[context].disconnect();
         delete instances[context];
+        delete lastData[context];
+        delete activeMetric[context];
       }
     } else if (event === "didReceiveSettings") {
-      const settings = json.payload.settings;
-      logger.info(`[Plugin] didReceiveSettings para el contexto: ${context}`, settings);
+      const settings = json.payload?.settings || {};
+      if (settings.defaultMetric) {
+        activeMetric[context] = settings.defaultMetric;
+      }
       if (instances[context]) {
         instances[context].updateSettings(settings);
       }
+    } else if (event === "keyDown") {
+      const settings = json.payload?.settings || {};
+      const buttonAction = settings.buttonAction || "cycleMetric";
+      if (buttonAction === "togglePause") {
+        const instance = instances[context];
+        if (!instance)
+          return;
+        const monitors = instance.getMonitors();
+        const targetID = Number(settings.targetID);
+        const monitor = monitors[targetID];
+        if (!monitor)
+          return;
+        if (monitor.active) {
+          logger.info(`[Index] Pausando monitor ${targetID}`);
+          instance.pauseMonitor(targetID, (res) => {
+            if (!res?.ok)
+              logger.warn("[Index] No se pudo pausar:", res);
+          });
+        } else {
+          logger.info(`[Index] Reanudando monitor ${targetID}`);
+          instance.resumeMonitor(targetID, (res) => {
+            if (!res?.ok)
+              logger.warn("[Index] No se pudo reanudar:", res);
+          });
+        }
+      } else {
+        const current = activeMetric[context] || "avgPing";
+        const idx = METRIC_CYCLE.indexOf(current);
+        activeMetric[context] = METRIC_CYCLE[(idx + 1) % METRIC_CYCLE.length];
+        logger.info(`[Index] M\xE9trica cambiada a: ${activeMetric[context]} para ctx: ${context}`);
+        renderButton(context);
+      }
     } else if (event === "sendToPlugin") {
       const payload = json.payload;
-      if (payload && payload.command === "GET_MONITORS") {
-        logger.info(`[Plugin] Petici\xF3n GET_MONITORS de UI. Contexto: ${context}`);
-        if (instances[context]) {
-          const mList = instances[context].getMonitors();
-          logger.info(`[Plugin] Enviando ${Object.keys(mList).length} monitores respondiendo a UI.`);
-          if (websocket && websocket.readyState === import_websocket.default.OPEN) {
-            websocket.send(JSON.stringify({
-              event: "sendToPropertyInspector",
-              context,
-              payload: {
-                command: "MONITORS_LIST",
-                monitors: mList
-              }
-            }));
-          }
+      if (payload?.command === "GET_MONITORS") {
+        logger.info(`[Index] GET_MONITORS solicitado para ctx: ${context}`);
+        const instance = instances[context];
+        if (instance) {
+          sendMonitorListToPI(context, instance.getMonitors());
         } else {
-          logger.warn(`[Plugin] Contexto no encontrado en instancias: ${context}`);
+          logger.warn("[Index] No hay instancia para este contexto a\xFAn.");
         }
       }
     }
+  });
+  websocket.on("error", (err) => {
+    logger.error("[Index] Error de WebSocket:", err.message);
+  });
+  websocket.on("close", () => {
+    logger.warn("[Index] WebSocket cerrado.");
   });
 }
 /*! Bundled license information:
