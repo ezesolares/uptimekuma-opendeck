@@ -194,6 +194,12 @@
             ⟳ Cargar Monitores
         </button>
     </div>
+
+    <div class="row">
+        <label>Nombre personalizado <span style="color:#666;font-weight:400;">(opcional)</span></label>
+        <input type="text" id="customName" placeholder="Dejar vacío para usar el nombre de Uptime Kuma">
+        <p class="hint">Si lo rellenas, este nombre aparecerá en el botón en lugar del original.</p>
+    </div>
 </div>
 
 <!-- ======================================================= VISUALIZACIÓN -->
@@ -311,6 +317,7 @@
         if (s.monitorType)   document.getElementById('monitorType').value   = s.monitorType;
         if (s.defaultMetric) document.getElementById('defaultMetric').value = s.defaultMetric;
         if (s.buttonAction)  document.getElementById('buttonAction').value  = s.buttonAction;
+        if (s.customName !== undefined) document.getElementById('customName').value = s.customName;
 
         // Sincronizar UI inicial
         syncTargetVisibility();
@@ -351,7 +358,7 @@
         };
 
         // Auto-guardar al cambiar cualquier campo
-        const autoSaveFields = ['url', 'token', 'username', 'password', 'monitorType', 'targetID', 'defaultMetric', 'buttonAction'];
+        const autoSaveFields = ['url', 'token', 'username', 'password', 'monitorType', 'targetID', 'defaultMetric', 'buttonAction', 'customName'];
         autoSaveFields.forEach(id => {
             const el = document.getElementById(id);
             if (el) el.addEventListener('change', saveSettings);
@@ -433,6 +440,7 @@
             targetID:      targetIDVal,
             defaultMetric: document.getElementById('defaultMetric').value,
             buttonAction:  document.getElementById('buttonAction').value,
+            customName:    document.getElementById('customName').value.trim(),
         };
 
         websocket.send(JSON.stringify({ event: 'setSettings', context: actionCtx, payload }));

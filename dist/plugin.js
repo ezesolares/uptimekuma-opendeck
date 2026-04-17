@@ -12352,34 +12352,91 @@ var UptimeKumaPlugin = class {
 };
 
 // src/images.ts
-function statusImage(text, info = "", backgroundColor = "#777777") {
-  const escapeXml = (str) => str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function statusImage(text, info = "", backgroundColor = "#777777", name = "") {
+  const escapeXml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  function fitFontSize(str, maxWidth, max, min) {
+    if (!str)
+      return max;
+    return Math.max(min, Math.min(max, Math.floor(maxWidth / (str.length * 0.62))));
+  }
+  function splitTwo(str) {
+    const words = str.split(/\s+/);
+    if (words.length === 1) {
+      const mid = Math.ceil(str.length / 2);
+      return [str.substring(0, mid), str.substring(mid)];
+    }
+    let line12 = "";
+    for (let i = 0; i < words.length; i++) {
+      const candidate = (line12 ? line12 + " " : "") + words[i];
+      if (candidate.length > str.length / 2 && line12)
+        break;
+      line12 = candidate;
+    }
+    const line22 = str.substring(line12.length).trim();
+    return [line12, line22.substring(0, 20)];
+  }
+  const MAX_USABLE_WIDTH = 90;
+  const MIN_FONT_1LINE = 10;
+  const MAX_FONT_NAME = 13;
+  let line1 = name;
+  let line2 = "";
+  let nameFontSize;
+  let twoLines = false;
+  if (name) {
+    const fontIf1Line = fitFontSize(name, MAX_USABLE_WIDTH, MAX_FONT_NAME, 1);
+    if (fontIf1Line >= MIN_FONT_1LINE) {
+      nameFontSize = fontIf1Line;
+    } else {
+      [line1, line2] = splitTwo(name);
+      nameFontSize = fitFontSize(
+        line1.length >= line2.length ? line1 : line2,
+        MAX_USABLE_WIDTH,
+        MAX_FONT_NAME,
+        8
+      );
+      twoLines = true;
+    }
+  } else {
+    nameFontSize = MAX_FONT_NAME;
+  }
+  const hasName = !!name;
+  const hasInfo = !!info;
+  let sepY, textY, infoY;
+  if (!hasName) {
+    sepY = 0;
+    textY = hasInfo ? 52 : 52;
+    infoY = hasInfo ? 80 : 0;
+  } else if (twoLines) {
+    sepY = 33;
+    textY = hasInfo ? 60 : 65;
+    infoY = hasInfo ? 86 : 0;
+  } else {
+    sepY = 23;
+    textY = hasInfo ? 57 : 62;
+    infoY = hasInfo ? 83 : 0;
+  }
   const safeText = escapeXml(text);
   const safeInfo = escapeXml(info);
+  const availableHeight = twoLines ? 65 : 72;
+  const valueFontSize = fitFontSize(text, 88, twoLines ? 20 : 24, 10);
+  const safeL1 = escapeXml(line1);
+  const safeL2 = escapeXml(line2);
   const svgXml = `<svg width="100" height="100" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
   <rect width="100%" height="100%" fill="${backgroundColor}"/>
-  <text
-    dominant-baseline="middle"
-    stroke-width="1"
-    stroke="#00000055"
-    font-family="Arial, sans-serif"
-    font-size="${safeInfo ? "22" : "26"}"
-    font-weight="800"
-    fill="white"
-    text-anchor="middle"
-    x="50%"
-    y="${safeInfo ? "60" : "52"}">${safeText}</text>
-  ${safeInfo ? `<text
-    dominant-baseline="middle"
-    stroke-width="0.5"
-    stroke="#00000033"
-    font-family="Arial, sans-serif"
-    font-size="14"
-    font-weight="600"
-    fill="#ffffffcc"
-    text-anchor="middle"
-    x="50%"
-    y="82">${safeInfo}</text>` : ""}
+  ${hasName ? `
+  <text dominant-baseline="middle" font-family="Arial,sans-serif"
+    font-size="${nameFontSize}" font-weight="700" fill="#ffffffdd"
+    text-anchor="middle" x="50%" y="${twoLines ? 11 : 14}">${safeL1}</text>
+  ${twoLines ? `<text dominant-baseline="middle" font-family="Arial,sans-serif"
+    font-size="${nameFontSize}" font-weight="700" fill="#ffffffdd"
+    text-anchor="middle" x="50%" y="24">${safeL2}</text>` : ""}
+  <line x1="6" y1="${sepY}" x2="94" y2="${sepY}" stroke="#ffffff22" stroke-width="0.5"/>` : ""}
+  <text dominant-baseline="middle" stroke-width="1" stroke="#00000040"
+    font-family="Arial,sans-serif" font-size="${valueFontSize}" font-weight="800"
+    fill="white" text-anchor="middle" x="50%" y="${textY}">${safeText}</text>
+  ${hasInfo ? `<text dominant-baseline="middle" font-family="Arial,sans-serif"
+    font-size="11" font-weight="600" fill="#ffffffaa"
+    text-anchor="middle" x="50%" y="${infoY}">${safeInfo}</text>` : ""}
 </svg>`;
   const base64 = Buffer.from(svgXml, "utf-8").toString("base64");
   return "data:image/svg+xml;base64," + base64;
@@ -12403,6 +12460,7 @@ var METRIC_LABELS = {
 var instances = {};
 var lastData = {};
 var activeMetric = {};
+var settingsByContext = {};
 var websocket = null;
 function formatMetric(data, metric) {
   switch (metric) {
@@ -12435,27 +12493,29 @@ function renderButton(context) {
   if (!data)
     return;
   const metric = activeMetric[context] || "avgPing";
+  const customName = settingsByContext[context]?.customName?.trim();
+  const displayName = customName || data.name;
   let svgImage;
   switch (data.monitorState) {
     case "UP": {
       const { text, info } = formatMetric(data, metric);
-      svgImage = statusImage(text, info, STATUS_COLORS.UP);
+      svgImage = statusImage(text, info, STATUS_COLORS.UP, displayName);
       break;
     }
     case "DOWN":
-      svgImage = statusImage("DOWN", data.name, STATUS_COLORS.DOWN);
+      svgImage = statusImage("DOWN", "", STATUS_COLORS.DOWN, displayName);
       break;
     case "PAUSED": {
       const { text, info } = formatMetric(data, metric);
-      svgImage = statusImage(text, `\u23F8 ${info}`, STATUS_COLORS.PAUSED);
+      svgImage = statusImage(text, `\u23F8 ${info}`, STATUS_COLORS.PAUSED, displayName);
       break;
     }
     case "ERROR":
-      svgImage = statusImage("ERROR", data.name.substring(0, 12), STATUS_COLORS.ERROR);
+      svgImage = statusImage("ERROR", "", STATUS_COLORS.ERROR, displayName);
       break;
     case "WAITING":
     default:
-      svgImage = statusImage("...", data.name.substring(0, 12), STATUS_COLORS.WAITING);
+      svgImage = statusImage("...", "", STATUS_COLORS.WAITING, displayName);
       break;
   }
   websocket.send(JSON.stringify({
@@ -12504,6 +12564,14 @@ if (port && pluginUUID && registerEvent) {
     logger.info(`[Index] Evento: ${event}`, context ? { context } : void 0);
     if (event === "willAppear") {
       const settings = json.payload?.settings || {};
+      if (websocket && websocket.readyState === import_websocket.default.OPEN) {
+        websocket.send(JSON.stringify({
+          event: "setTitle",
+          context,
+          payload: { title: "", target: 0 }
+        }));
+      }
+      settingsByContext[context] = settings;
       activeMetric[context] = settings.defaultMetric || "avgPing";
       if (instances[context]) {
         instances[context].updateSettings(settings);
@@ -12524,15 +12592,18 @@ if (port && pluginUUID && registerEvent) {
         delete instances[context];
         delete lastData[context];
         delete activeMetric[context];
+        delete settingsByContext[context];
       }
     } else if (event === "didReceiveSettings") {
       const settings = json.payload?.settings || {};
+      settingsByContext[context] = settings;
       if (settings.defaultMetric) {
         activeMetric[context] = settings.defaultMetric;
       }
       if (instances[context]) {
         instances[context].updateSettings(settings);
       }
+      renderButton(context);
     } else if (event === "keyDown") {
       const settings = json.payload?.settings || {};
       const buttonAction = settings.buttonAction || "cycleMetric";

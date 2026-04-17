@@ -30,6 +30,9 @@ const lastData: { [context: string]: MonitorDisplayData } = {};
 /** Métrica activa por contexto */
 const activeMetric: { [context: string]: MetricKey } = {};
 
+/** Settings actuales por contexto (para resolver customName) */
+const settingsByContext: { [context: string]: PluginSettings } = {};
+
 let websocket: WebSocket | null = null;
 
 // ---------------------------------------------------------------------------
@@ -74,28 +77,33 @@ function renderButton(context: string) {
   if (!data) return;
 
   const metric = activeMetric[context] || 'avgPing';
+
+  // Nombre a mostrar: custom si está definido, si no el de Uptime Kuma
+  const customName = settingsByContext[context]?.customName?.trim();
+  const displayName = customName || data.name;
+
   let svgImage: string;
 
   switch (data.monitorState) {
     case 'UP': {
       const { text, info } = formatMetric(data, metric);
-      svgImage = statusImage(text, info, STATUS_COLORS.UP);
+      svgImage = statusImage(text, info, STATUS_COLORS.UP, displayName);
       break;
     }
     case 'DOWN':
-      svgImage = statusImage('DOWN', data.name, STATUS_COLORS.DOWN);
+      svgImage = statusImage('DOWN', '', STATUS_COLORS.DOWN, displayName);
       break;
     case 'PAUSED': {
       const { text, info } = formatMetric(data, metric);
-      svgImage = statusImage(text, `⏸ ${info}`, STATUS_COLORS.PAUSED);
+      svgImage = statusImage(text, `⏸ ${info}`, STATUS_COLORS.PAUSED, displayName);
       break;
     }
     case 'ERROR':
-      svgImage = statusImage('ERROR', data.name.substring(0, 12), STATUS_COLORS.ERROR);
+      svgImage = statusImage('ERROR', '', STATUS_COLORS.ERROR, displayName);
       break;
     case 'WAITING':
     default:
-      svgImage = statusImage('...', data.name.substring(0, 12), STATUS_COLORS.WAITING);
+      svgImage = statusImage('...', '', STATUS_COLORS.WAITING, displayName);
       break;
   }
 
@@ -160,7 +168,17 @@ if (port && pluginUUID && registerEvent) {
     if (event === 'willAppear') {
       const settings = (json.payload?.settings || {}) as PluginSettings;
 
-      // Establecer la métrica inicial desde los settings guardados
+      // Limpiar cualquier título persistido de sesiones anteriores
+      if (websocket && websocket.readyState === WebSocket.OPEN) {
+        websocket.send(JSON.stringify({
+          event: 'setTitle',
+          context,
+          payload: { title: '', target: 0 },
+        }));
+      }
+
+      // Guardar settings y métrica inicial
+      settingsByContext[context] = settings;
       activeMetric[context] = settings.defaultMetric || 'avgPing';
 
       if (instances[context]) {
@@ -190,6 +208,7 @@ if (port && pluginUUID && registerEvent) {
         delete instances[context];
         delete lastData[context];
         delete activeMetric[context];
+        delete settingsByContext[context];
       }
     }
 
@@ -198,13 +217,16 @@ if (port && pluginUUID && registerEvent) {
     // ------------------------------------------------------------------
     else if (event === 'didReceiveSettings') {
       const settings = (json.payload?.settings || {}) as PluginSettings;
-      // Sincronizar la métrica activa si el usuario cambió el default en el PI
+      // Sincronizar settings y métrica activa
+      settingsByContext[context] = settings;
       if (settings.defaultMetric) {
         activeMetric[context] = settings.defaultMetric;
       }
       if (instances[context]) {
         instances[context].updateSettings(settings);
       }
+      // Re-renderizar para aplicar customName al instante
+      renderButton(context);
     }
 
     // ------------------------------------------------------------------

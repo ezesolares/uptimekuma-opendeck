@@ -43,6 +43,8 @@ export interface PluginSettings {
   targetID?: number;
   defaultMetric?: 'avgPing' | 'currentPing' | 'uptime24h' | 'uptime30d';
   buttonAction?: 'cycleMetric' | 'togglePause';
+  /** Nombre personalizado para el botón. Si está vacío, usa el nombre de Uptime Kuma. */
+  customName?: string;
 }
 
 // Estado interno por monitor
