@@ -19,7 +19,7 @@
       "PropertyInspectorPath": "pi/index.html"
     }
   ],
-  "Author": "Antigravity",
+  "Author": "Ramiro Tasquer + IA",
   "CodePath": "dist/plugin.js",
   "Category": "Uptime Kuma",
   "CategoryIcon": "icons/plugin",
