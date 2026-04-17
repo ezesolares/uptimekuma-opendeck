@@ -12338,8 +12338,16 @@ var UptimeKumaPlugin = class {
     }
   }
   updateSettings(newSettings) {
+    const old = this.settings;
+    const connectionChanged = old.url !== newSettings.url || old.token !== newSettings.token || old.username !== newSettings.username || old.password !== newSettings.password;
     this.settings = newSettings;
-    this.connect();
+    if (connectionChanged) {
+      logger.info("[UptimeKuma] Ajustes de conexi\xF3n cambiados. Reconectando...");
+      this.connect();
+    } else {
+      logger.debug("[UptimeKuma] Ajustes visuales cambiados. Actualizando sin reconectar.");
+      this.evaluateAndNotify();
+    }
   }
   getMonitors() {
     const result = {};

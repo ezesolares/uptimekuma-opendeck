@@ -329,8 +329,23 @@ export class UptimeKumaPlugin {
   }
 
   public updateSettings(newSettings: PluginSettings) {
+    const old = this.settings;
+    const connectionChanged =
+      old.url !== newSettings.url ||
+      old.token !== newSettings.token ||
+      old.username !== newSettings.username ||
+      old.password !== newSettings.password;
+
     this.settings = newSettings;
-    this.connect();
+
+    if (connectionChanged) {
+      logger.info('[UptimeKuma] Ajustes de conexión cambiados. Reconectando...');
+      this.connect();
+    } else {
+      // Si solo cambió el targetID o customName, re-evaluamos con lo que ya tenemos
+      logger.debug('[UptimeKuma] Ajustes visuales cambiados. Actualizando sin reconectar.');
+      this.evaluateAndNotify();
+    }
   }
 
   public getMonitors(): MonitorList {

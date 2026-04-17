@@ -21,6 +21,8 @@
   ],
   "Author": "Antigravity",
   "CodePath": "dist/plugin.js",
+  "Category": "Uptime Kuma",
+  "CategoryIcon": "icons/plugin",
   "Description": "Monitorea Uptime Kuma",
   "Icon": "icons/plugin",
   "Name": "Uptime Kuma",
