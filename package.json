@@ -1,0 +1,23 @@
+{
+  "name": "opendeck-uptimekuma-plugin",
+  "version": "1.0.0",
+  "description": "OpenDeck plugin para Uptime Kuma",
+  "main": "dist/plugin.js",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --outfile=dist/plugin.js",
+    "watch": "esbuild src/index.ts --bundle --platform=node --outfile=dist/plugin.js --watch",
+    "deploy": "rm -rf ~/.config/opendeck/plugins/me.innovatewith.uptimekuma.sdPlugin && mkdir -p ~/.config/opendeck/plugins/me.innovatewith.uptimekuma.sdPlugin && cp -r dist manifest.json pi icons ~/.config/opendeck/plugins/me.innovatewith.uptimekuma.sdPlugin",
+    "link": "rm -rf ~/.config/opendeck/plugins/me.innovatewith.uptimekuma.sdPlugin && ln -sf \"$(pwd)\" ~/.config/opendeck/plugins/me.innovatewith.uptimekuma.sdPlugin",
+    "clean": "rm -rf dist node_modules package-lock.json ~/.config/opendeck/plugins/me.innovatewith.uptimekuma.sdPlugin"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.7.5",
+    "ws": "^8.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.20.2",
+    "typescript": "^5.4.3"
+  }
+}

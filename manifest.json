@@ -1,0 +1,40 @@
+{
+  "Actions": [
+    {
+      "Icon": "icons/action",
+      "Name": "Monitor Status",
+      "States": [
+        {
+          "Image": "icons/down"
+        },
+        {
+          "Image": "icons/up"
+        },
+        {
+          "Image": "icons/pending"
+        }
+      ],
+      "Tooltip": "Estado de servidor.",
+      "UUID": "me.innovatewith.uptimekuma.status",
+      "PropertyInspectorPath": "pi/index.html"
+    }
+  ],
+  "Author": "Antigravity",
+  "CodePath": "dist/plugin.js",
+  "Description": "Monitorea Uptime Kuma",
+  "Icon": "icons/plugin",
+  "Name": "Uptime Kuma",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "4.1"
+  },
+  "Version": "1.0.0",
+  "OS": [
+    {
+      "Platform": "linux"
+    }
+  ],
+  "Nodejs": {
+    "Version": "20"
+  }
+}
